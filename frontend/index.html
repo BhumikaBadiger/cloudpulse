@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="CloudPulse website uptime and performance monitoring dashboard.">
+  <title>CloudPulse — Monitoring Overview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="CloudPulse home">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>cloud<span class="brand-light">pulse</span></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <div class="workspace-switch">
+        <span class="workspace-avatar">C</span>
+        <span class="workspace-copy"><strong>CloudPulse Demo</strong><small>Free workspace</small></span>
+        <span class="chevron">⌄</span>
+      </div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="#overview"><span class="nav-icon">▦</span> Overview</a>
+        <a class="nav-item" href="#monitors"><span class="nav-icon">◉</span> Monitors <span class="nav-count" id="navMonitorCount">5</span></a>
+        <a class="nav-item" href="#incidents"><span class="nav-icon">⚑</span> Incidents <span class="nav-alert" id="navIncidentCount">1</span></a>
+        <a class="nav-item" href="#performance"><span class="nav-icon">⌁</span> Performance</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-help">
+          <div class="help-icon">?</div>
+          <strong>Need a hand?</strong>
+          <p>Visit our docs to learn how CloudPulse works.</p>
+          <a href="#getting-started">Read documentation <span>↗</span></a>
+        </div>
+        <a class="nav-item" href="#settings"><span class="nav-icon">⚙</span> Settings</a>
+        <div class="profile">
+          <div class="profile-avatar">BB</div>
+          <div class="profile-copy"><strong>Demo User</strong><small>Owner</small></div>
+          <span class="chevron">•••</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="overview">
+      <header class="topbar">
+        <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation">☰</button>
+        <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+        <div class="topbar-actions">
+          <span class="live-indicator"><i></i> All systems status</span>
+          <button class="icon-button" aria-label="Notifications" title="Notifications">♧<b></b></button>
+          <div class="top-avatar">BB</div>
+        </div>
+      </header>
+
+      <section class="page-heading">
+        <div>
+          <div class="eyebrow">MONITORING CENTER</div>
+          <h1>Good morning, Bhumika <span class="wave">✦</span></h1>
+          <p class="muted">Here's what's happening with your services today.</p>
+        </div>
+        <button class="primary-button" id="openModal"><span>＋</span> Add monitor</button>
+      </section>
+
+      <section class="stats-grid" aria-label="Monitoring summary">
+        <article class="stat-card">
+          <div class="stat-top"><span>Total monitors</span><span class="stat-icon purple">◉</span></div>
+          <div class="stat-value" id="totalMonitors">5</div>
+          <div class="stat-foot"><span class="neutral-pill">All endpoints</span><span class="stat-caption">being monitored</span></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span>Operational</span><span class="stat-icon green">✓</span></div>
+          <div class="stat-value" id="operationalCount">4</div>
+          <div class="stat-foot"><span class="trend up">↗ 2.4%</span><span class="stat-caption">from last week</span></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span>Currently down</span><span class="stat-icon red">!</span></div>
+          <div class="stat-value" id="downCount">1</div>
+          <div class="stat-foot"><span class="trend down">Needs attention</span><span class="stat-caption">active incidents</span></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span>Avg. response time</span><span class="stat-icon blue">ϟ</span></div>
+          <div class="stat-value"><span id="avgResponse">248</span><small>ms</small></div>
+          <div class="stat-foot"><span class="trend up">↘ 8.1%</span><span class="stat-caption">faster this week</span></div>
+        </article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel performance-panel" id="performance">
+          <div class="panel-heading">
+            <div><h2>Response time</h2><p class="muted">Average response time across all monitors</p></div>
+            <select id="chartRange" aria-label="Chart time range"><option value="24">Last 24 hours</option><option value="7">Last 7 days</option></select>
+          </div>
+          <div class="chart-summary"><strong id="chartCurrent">248 ms</strong><span class="trend up">↓ 8.1%</span><span class="muted">vs previous period</span></div>
+          <div class="chart-wrap"><canvas id="responseChart" aria-label="Response time chart" role="img"></canvas></div>
+          <div class="chart-legend"><span><i class="legend-dot purple-dot"></i> Average response time</span><span class="muted">Lower is better</span></div>
+        </article>
+
+        <article class="panel uptime-panel">
+          <div class="panel-heading"><div><h2>Overall uptime</h2><p class="muted">Across all monitored services</p></div><span class="more-button">•••</span></div>
+          <div class="uptime-ring" aria-label="Overall uptime 99.92 percent"><div><strong>99.92<span>%</span></strong><small>Last 30 days</small></div></div>
+          <div class="uptime-breakdown">
+            <div><span><i class="legend-dot green-dot"></i> Operational</span><strong id="uptimeOperational">4 monitors</strong></div>
+            <div><span><i class="legend-dot red-dot"></i> Down</span><strong id="uptimeDown">1 monitor</strong></div>
+          </div>
+          <div class="uptime-note"><span>↗</span> Your services are performing well overall.</div>
+        </article>
+      </section>
+
+      <section class="panel monitors-panel" id="monitors">
+        <div class="panel-heading monitors-heading">
+          <div><h2>Your monitors <span class="count-chip" id="monitorTableCount">5</span></h2><p class="muted">A live overview of your monitored endpoints</p></div>
+          <div class="table-actions">
+            <label class="search-box"><span>⌕</span><input type="search" id="monitorSearch" placeholder="Search monitors..." aria-label="Search monitors"></label>
+            <select id="statusFilter" aria-label="Filter monitor status"><option value="all">All statuses</option><option value="up">Operational</option><option value="down">Down</option></select>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>MONITOR</th><th>STATUS</th><th>UPTIME (30D)</th><th>RESPONSE TIME</th><th>LAST CHECK</th><th></th></tr></thead>
+            <tbody id="monitorTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="emptyState" hidden>No monitors match your search.</div>
+        </div>
+        <div class="table-footer"><span id="tableShowing">Showing 5 monitors</span><span class="muted">Refreshes automatically in a future release</span></div>
+      </section>
+
+      <section class="panel incidents-panel" id="incidents">
+        <div class="panel-heading"><div><h2>Recent incidents <span class="count-chip alert-chip" id="incidentCount">1 active</span></h2><p class="muted">Service disruptions that may need your attention</p></div><a class="text-link" href="#incidents">View incident history <span>→</span></a></div>
+        <div id="incidentList" class="incident-list"></div>
+      </section>
+
+      <footer class="footer"><span>© 2026 CloudPulse · Built for reliable services</span><span><i class="footer-dot"></i> Demo environment <span class="footer-separator">·</span> <a href="#getting-started">Documentation</a></span></footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-heading"><div><div class="eyebrow">NEW ENDPOINT</div><h2 id="modalTitle">Add a monitor</h2><p class="muted">Add a website to your monitoring dashboard.</p></div><button class="close-button" id="closeModal" aria-label="Close dialog">×</button></div>
+      <form id="monitorForm">
+        <label for="monitorName">Monitor name</label>
+        <input id="monitorName" name="name" type="text" placeholder="e.g. Company homepage" required maxlength="60">
+        <label for="monitorUrl">Website URL</label>
+        <input id="monitorUrl" name="url" type="url" placeholder="https://yourwebsite.com" required>
+        <label for="monitorInterval">Check interval</label>
+        <select id="monitorInterval" name="interval"><option value="1">Every 1 minute (demo)</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option></select>
+        <p class="form-note">This prototype saves monitors in your browser only. Real HTTP health checks will be added with the backend and worker.</p>
+        <div class="modal-actions"><button type="button" class="secondary-button" id="cancelModal">Cancel</button><button type="submit" class="primary-button">Add monitor <span>→</span></button></div>
+      </form>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
