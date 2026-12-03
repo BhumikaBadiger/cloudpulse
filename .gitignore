@@ -11,3 +11,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+cmd.txt
+**/.env
+**/__pycache__/
+*.pyc
+cloudpulse_backup.sql
