@@ -1,9 +1,0 @@
-pwd
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt
-python -m flask --version
-python backend/app.py
-http://127.0.0.1:5000/
-http://127.0.0.1:5000/api/health
-http://127.0.0.1:5000/api/monitors
