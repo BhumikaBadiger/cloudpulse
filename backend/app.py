@@ -32,12 +32,14 @@ def get_db_connection():
 
 # ---------------- DATABASE INITIALIZATION ----------------
 
+
 def init_db():
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
 
+            # Create monitors table
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS monitors (
                     id SERIAL PRIMARY KEY,
@@ -50,7 +52,7 @@ def init_db():
                 )
             """)
 
-            # Ensure existing databases also have these columns
+            # Support existing databases
             cursor.execute("""
                 ALTER TABLE monitors
                 ADD COLUMN IF NOT EXISTS response_time FLOAT
@@ -61,6 +63,7 @@ def init_db():
                 ADD COLUMN IF NOT EXISTS last_checked TIMESTAMP
             """)
 
+            # Create monitoring history table
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS check_history (
                     id SERIAL PRIMARY KEY,
@@ -78,8 +81,10 @@ def init_db():
     finally:
         conn.close()
 
+
 # Initialize database table when application starts
 init_db()
+
 
 # ---------------- WEBSITE HEALTH CHECK ----------------
 

@@ -1,36 +1,44 @@
 const API_BASE_URL = "/api";
 
 let monitors = [];
+let analyticsSummary = {};
+let chart;
+let chartHistory = [];
 
 async function fetchMonitors() {
     try {
-        const response = await fetch(
-            `${API_BASE_URL}/monitors`
-        );
+        const response = await fetch(`${API_BASE_URL}/analytics`);
 
         if (!response.ok) {
-            throw new Error("Failed to fetch monitors");
+            throw new Error("Failed to fetch analytics");
         }
 
         const data = await response.json();
 
+        analyticsSummary = data.summary;
+        chartHistory = data.history || [];
+
         monitors = data.monitors.map(m => ({
             ...m,
-            uptime: 100,
-            response: null,
-            checked: "Not checked yet",
+            uptime: Number(m.total_checks) > 0
+                ? (Number(m.successful_checks) / Number(m.total_checks)) * 100
+                : 0,
+            response: m.response_time !== null
+                ? Number(m.response_time)
+                : null,
+            checked: m.last_checked
+                ? new Date(m.last_checked).toLocaleString()
+                : "Not checked yet",
             icon: m.name.charAt(0).toUpperCase(),
             color: "purple"
         }));
 
         renderMonitors();
+        updateChart();
 
     } catch (error) {
         console.error("API Error:", error);
-
-        showToast(
-            "Unable to connect to CloudPulse API."
-        );
+        showToast("Unable to connect to CloudPulse API.");
     }
 }
 
@@ -109,48 +117,141 @@ function renderMonitors() {
       <div class="incident-copy"><strong>${escapeHtml(m.name)} is not responding</strong><p>${escapeHtml(m.url)} · Detected during the latest check · Investigating</p></div>
       <span class="incident-state">Investigating</span>
     </div>`).join("") || `<div class="incident-item"><div class="incident-mark" style="background:#e7f8f1;color:#159b72">✓</div><div class="incident-copy"><strong>No active incidents</strong><p>All monitored endpoints are currently operational.</p></div><span class="incident-state resolved">All clear</span></div>`;
+const average = Number(analyticsSummary.avg_response || 0);
 
-  const operational = monitors.filter(m => m.status === "up" && Number.isFinite(Number(m.response)));
-  const average = operational.length ? Math.round(operational.reduce((sum, m) => sum + Number(m.response), 0) / operational.length) : 0;
-  document.getElementById("avgResponse").textContent = average;
-  document.getElementById("chartCurrent").textContent = `${average} ms`;
+document.getElementById("avgResponse").textContent =
+    average.toFixed(2);
+
+document.getElementById("chartCurrent").textContent =
+    `${average.toFixed(2)} ms`;
 }
 
 function buildChart() {
-  const canvas = document.getElementById("responseChart");
-  if (!canvas || typeof Chart === "undefined") {
-    canvas?.parentElement.insertAdjacentHTML("beforeend", '<p class="muted">Chart library could not load. Check your internet connection.</p>');
-    return;
-  }
-  const labels24 = ["12 AM", "2 AM", "4 AM", "6 AM", "8 AM", "10 AM", "12 PM", "2 PM", "4 PM", "6 PM", "8 PM", "10 PM"];
-  const data24 = [276, 258, 265, 242, 251, 232, 248, 226, 240, 219, 231, 248];
-  const labels7 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const data7 = [286, 271, 255, 267, 238, 229, 248];
-  const ctx = canvas.getContext("2d");
-  const gradient = ctx.createLinearGradient(0, 0, 0, 240);
-  gradient.addColorStop(0, "rgba(109, 92, 232, 0.18)");
-  gradient.addColorStop(1, "rgba(109, 92, 232, 0.00)");
+    const canvas = document.getElementById("responseChart");
 
-  chart = new Chart(ctx, {
-    type: "line",
-    data: { labels: labels24, datasets: [{ label: "Response time", data: data24, borderColor: "#7565eb", backgroundColor: gradient, fill: true, borderWidth: 2.5, tension: .4, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: "#7565eb" }] },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      interaction: { intersect: false, mode: "index" },
-      plugins: { legend: { display: false }, tooltip: { backgroundColor: "#252840", padding: 10, displayColors: false, callbacks: { label: item => ` ${item.parsed.y} ms` } } },
-      scales: {
-        x: { grid: { display: false }, border: { display: false }, ticks: { color: "#a1a5b5", font: { family: "DM Sans", size: 9 }, maxRotation: 0 } },
-        y: { min: 150, max: 350, ticks: { stepSize: 50, color: "#a1a5b5", font: { family: "DM Sans", size: 9 }, callback: value => `${value} ms`, padding: 8 }, grid: { color: "#f0f1f6", drawTicks: false }, border: { display: false } }
-      }
+    if (!canvas || typeof Chart === "undefined") {
+        canvas?.parentElement.insertAdjacentHTML(
+            "beforeend",
+            '<p class="muted">Chart library could not load.</p>'
+        );
+        return;
     }
-  });
 
-  document.getElementById("chartRange").addEventListener("change", event => {
-    const weekly = event.target.value === "7";
-    chart.data.labels = weekly ? labels7 : labels24;
-    chart.data.datasets[0].data = weekly ? data7 : data24;
+    const ctx = canvas.getContext("2d");
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+    gradient.addColorStop(0, "rgba(109, 92, 232, 0.18)");
+    gradient.addColorStop(1, "rgba(109, 92, 232, 0.00)");
+
+    chart = new Chart(ctx, {
+        type: "line",
+
+        data: {
+            labels: [],
+            datasets: [{
+                label: "Response time",
+                data: [],
+                borderColor: "#7565eb",
+                backgroundColor: gradient,
+                fill: true,
+                borderWidth: 2.5,
+                tension: 0.4,
+                pointRadius: 3,
+                pointHoverRadius: 5
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            interaction: {
+                intersect: false,
+                mode: "index"
+            },
+
+            plugins: {
+                legend: {
+                    display: false
+                },
+
+                tooltip: {
+                    backgroundColor: "#252840",
+                    padding: 10,
+                    displayColors: false,
+                    callbacks: {
+                        label: item => ` ${item.parsed.y} ms`
+                    }
+                }
+            },
+
+            scales: {
+                x: {
+                    grid: {
+                        display: false
+                    },
+                    border: {
+                        display: false
+                    },
+                    ticks: {
+                        color: "#a1a5b5",
+                        maxRotation: 0
+                    }
+                },
+
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        color: "#a1a5b5",
+                        callback: value => `${value} ms`
+                    },
+                    grid: {
+                        color: "#f0f1f6"
+                    },
+                    border: {
+                        display: false
+                    }
+                }
+            }
+        }
+    });
+
+    document.getElementById("chartRange")
+        .addEventListener("change", updateChart);
+}
+
+
+function updateChart() {
+    if (!chart) return;
+
+    const range = document.getElementById("chartRange").value;
+
+    const now = Date.now();
+
+    const duration = range === "7"
+        ? 7 * 24 * 60 * 60 * 1000
+        : 24 * 60 * 60 * 1000;
+
+    const filteredHistory = chartHistory.filter(item => {
+        const checkedAt = new Date(item.checked_at).getTime();
+
+        return checkedAt >= now - duration;
+    });
+
+    chart.data.labels = filteredHistory.map(item => {
+        const date = new Date(item.checked_at);
+
+        return `${item.name} · ${date.toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit"
+        })}`;
+    });
+
+    chart.data.datasets[0].data = filteredHistory.map(
+        item => Number(item.response_time)
+    );
+
     chart.update();
-  });
 }
 
 const modalBackdrop = document.getElementById("modalBackdrop");
@@ -278,5 +379,9 @@ document.querySelectorAll(".main-nav a").forEach(link => link.addEventListener("
   document.getElementById("sidebar").classList.remove("open");
 }));
 
-fetchMonitors();
 buildChart();
+
+fetchMonitors();
+
+// Refresh dashboard every 30 seconds
+setInterval(fetchMonitors, 30000);
