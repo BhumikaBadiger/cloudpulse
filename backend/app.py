@@ -32,18 +32,47 @@ def get_db_connection():
 
 # ---------------- DATABASE INITIALIZATION ----------------
 
+
 def init_db():
     conn = get_db_connection()
 
     try:
         with conn.cursor() as cursor:
+
+            # Create monitors table
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS monitors (
                     id SERIAL PRIMARY KEY,
                     name VARCHAR(255) NOT NULL,
                     url TEXT NOT NULL,
                     status VARCHAR(50) NOT NULL DEFAULT 'unknown',
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    response_time FLOAT,
+                    last_checked TIMESTAMP
+                )
+            """)
+
+            # Support existing databases
+            cursor.execute("""
+                ALTER TABLE monitors
+                ADD COLUMN IF NOT EXISTS response_time FLOAT
+            """)
+
+            cursor.execute("""
+                ALTER TABLE monitors
+                ADD COLUMN IF NOT EXISTS last_checked TIMESTAMP
+            """)
+
+            # Create monitoring history table
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS check_history (
+                    id SERIAL PRIMARY KEY,
+                    monitor_id INTEGER REFERENCES monitors(id)
+                        ON DELETE CASCADE,
+                    status VARCHAR(20) NOT NULL,
+                    response_time FLOAT,
+                    status_code INTEGER,
+                    checked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
 
@@ -55,6 +84,7 @@ def init_db():
 
 # Initialize database table when application starts
 init_db()
+
 
 # ---------------- WEBSITE HEALTH CHECK ----------------
 

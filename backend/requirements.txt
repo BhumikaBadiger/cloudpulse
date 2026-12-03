@@ -1,3 +1,7 @@
 Flask
 Flask-Cors
 requests
+psycopg2-binary
+python-dotenv
+APScheduler
+gunicorn
