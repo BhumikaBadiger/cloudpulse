@@ -2,6 +2,7 @@ import os
 import time
 import requests
 
+
 from datetime import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -82,8 +83,9 @@ def init_db():
         conn.close()
 
 
-# Initialize database table when application starts
-init_db()
+# Initialize database unless explicitly skipped during tests
+if os.getenv("SKIP_DB_INIT") != "1":
+    init_db()
 
 
 # ---------------- WEBSITE HEALTH CHECK ----------------
