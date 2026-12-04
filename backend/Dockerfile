@@ -1,14 +1,24 @@
-FROM python:3.12-slim
+
+# Stage 1: Build Python dependencies
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --prefix=/install \
+    -r requirements.txt
 
+
+# Stage 2: Production runtime
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+# Copy installed dependencies from builder
+COPY --from=builder /install /usr/local
+
+# Copy application source code
 COPY . .
 
 EXPOSE 5000
