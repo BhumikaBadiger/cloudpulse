@@ -22,9 +22,7 @@ services:
       - cloudpulse-network
 
   backend:
-    build:
-      context: ./backend
-
+    image: ghcr.io/bhumikabadiger/cloudpulse-backend:latest
     container_name: cloudpulse-backend
     restart: unless-stopped
 
@@ -46,9 +44,7 @@ services:
       - cloudpulse-network
 
   worker:
-    build:
-      context: ./backend
-
+    image: ghcr.io/bhumikabadiger/cloudpulse-backend:latest
     container_name: cloudpulse-worker
     restart: unless-stopped
 
@@ -69,9 +65,7 @@ services:
       - cloudpulse-network
 
   frontend:
-    build:
-      context: ./frontend
-
+    image: ghcr.io/bhumikabadiger/cloudpulse-frontend:latest
     container_name: cloudpulse-frontend
     restart: unless-stopped
 

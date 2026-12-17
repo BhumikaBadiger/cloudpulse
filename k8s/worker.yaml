@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudpulse-worker
+  namespace: cloudpulse
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudpulse-worker
+  template:
+    metadata:
+      labels:
+        app: cloudpulse-worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/bhumikabadiger/cloudpulse-backend:latest
+          imagePullPolicy: Always
+          command: ["python", "worker.py"]
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: cloudpulse
+            - name: DB_USER
+              value: cloudpulse_user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloudpulse-db-secret
+                  key: DB_PASSWORD
