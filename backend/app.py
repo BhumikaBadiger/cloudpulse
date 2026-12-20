@@ -569,6 +569,45 @@ def get_analytics():
         conn.close()
 
 
+# ---------------- INCIDENT HISTORY ----------------
+
+@app.route("/api/incidents", methods=["GET"])
+def get_incidents():
+
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+
+            cursor.execute("""
+                SELECT
+                    a.id,
+                    a.monitor_id,
+                    m.name AS monitor_name,
+                    m.url AS monitor_url,
+                    a.event_type,
+                    a.message,
+                    a.email_status,
+                    a.email_error,
+                    a.created_at
+                FROM alert_history a
+                LEFT JOIN monitors m
+                    ON a.monitor_id = m.id
+                ORDER BY a.created_at DESC
+                LIMIT 100
+            """)
+
+            incidents = cursor.fetchall()
+
+        return jsonify({
+            "incidents": [dict(incident) for incident in incidents]
+        })
+
+    finally:
+        conn.close()
+
+
+
 # ---------------- GET MONITORS ----------------
 
 @app.route("/api/monitors", methods=["GET"])
