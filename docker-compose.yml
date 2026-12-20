@@ -57,6 +57,14 @@ services:
       DB_USER: cloudpulse_user
       DB_PASSWORD: ${DB_PASSWORD:-cloudpulse_pass}
 
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_EMAIL: ${SMTP_EMAIL}
+      SMTP_APP_PASSWORD: ${SMTP_APP_PASSWORD}
+      ALERT_TO_EMAIL: ${ALERT_TO_EMAIL}
+
+      PYTHONUNBUFFERED: "1"
+
     depends_on:
       database:
         condition: service_healthy
