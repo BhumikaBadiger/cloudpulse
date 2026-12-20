@@ -4,7 +4,72 @@ let monitors = [];
 let analyticsSummary = {};
 let chart;
 let chartHistory = [];
+let incidents = [];
 
+async function fetchIncidents() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/incidents`);
+
+        if (!response.ok) {
+            throw new Error("Failed to fetch incident history");
+        }
+
+        const data = await response.json();
+        incidents = data.incidents || [];
+
+        renderIncidentHistory();
+
+    } catch (error) {
+        console.error("Incident History API Error:", error);
+    }
+}
+function renderIncidentHistory() {
+    const incidentList = document.getElementById("incidentList");
+
+    if (!incidentList) return;
+
+    document.getElementById("incidentCount").textContent =
+        `${incidents.length} recorded`;
+
+    if (incidents.length === 0) {
+        incidentList.innerHTML = `
+            <div class="incident-item">
+                <div class="incident-copy">
+                    <strong>No incident history yet</strong>
+                    <p>No DOWN or RECOVERY events have been recorded.</p>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    incidentList.innerHTML = incidents.map(incident => {
+        const isDown = incident.event_type === "DOWN";
+
+        const eventLabel = isDown ? "Service DOWN" : "Service RECOVERED";
+
+        const emailStatus = incident.email_status || "pending";
+
+        return `
+            <div class="incident-item">
+                <div class="incident-mark">${isDown ? "!" : "✓"}</div>
+
+                <div class="incident-copy">
+                    <strong>${escapeHtml(incident.monitor_name || "Unknown monitor")} — ${eventLabel}</strong>
+                    <p>
+                        ${escapeHtml(incident.monitor_url || "")}
+                        · ${escapeHtml(incident.created_at || "")}
+                    </p>
+                    <p>Email: ${escapeHtml(emailStatus)}</p>
+                </div>
+
+                <span class="incident-state ${isDown ? "" : "resolved"}">
+                    ${eventLabel}
+                </span>
+            </div>
+        `;
+    }).join("");
+}
 async function fetchMonitors() {
     try {
         const response = await fetch(`${API_BASE_URL}/analytics`);
@@ -109,16 +174,8 @@ function renderMonitors() {
   document.getElementById("downCount").textContent = downCount;
   document.getElementById("uptimeOperational").textContent = `${upCount} monitor${upCount === 1 ? "" : "s"}`;
   document.getElementById("uptimeDown").textContent = `${downCount} monitor${downCount === 1 ? "" : "s"}`;
-  document.getElementById("incidentCount").textContent = `${downCount} active`;
   document.getElementById("navIncidentCount").textContent = downCount;
-  document.getElementById("incidentList").innerHTML = monitors.filter(m => m.status === "down").map(m => `
-    <div class="incident-item">
-      <div class="incident-mark">!</div>
-      <div class="incident-copy"><strong>${escapeHtml(m.name)} is not responding</strong><p>${escapeHtml(m.url)} · Detected during the latest check · Investigating</p></div>
-      <span class="incident-state">Investigating</span>
-    </div>`).join("") || `<div class="incident-item"><div class="incident-mark" style="background:#e7f8f1;color:#159b72">✓</div><div class="incident-copy"><strong>No active incidents</strong><p>All monitored endpoints are currently operational.</p></div><span class="incident-state resolved">All clear</span></div>`;
 const average = Number(analyticsSummary.avg_response || 0);
-
 document.getElementById("avgResponse").textContent =
     average.toFixed(2);
 
@@ -382,6 +439,8 @@ document.querySelectorAll(".main-nav a").forEach(link => link.addEventListener("
 buildChart();
 
 fetchMonitors();
+fetchIncidents();
 
 // Refresh dashboard every 30 seconds
 setInterval(fetchMonitors, 30000);
+setInterval(fetchIncidents, 30000);
