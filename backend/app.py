@@ -1,9 +1,12 @@
 import os
 import time
 import requests
-
+import smtplib
+import ssl
 
 from datetime import datetime
+from email.message import EmailMessage
+
 from apscheduler.schedulers.background import BackgroundScheduler
 
 import psycopg2
@@ -17,8 +20,66 @@ load_dotenv()
 
 app = Flask(__name__)
 CORS(app)
+# ---------------- EMAIL ALERT CONFIGURATION ----------------
 
+def send_alert_email(alert_event):
 
+    smtp_host = os.getenv("SMTP_HOST")
+    smtp_port = int(os.getenv("SMTP_PORT", "465"))
+    sender_email = os.getenv("SMTP_EMAIL")
+    app_password = os.getenv("SMTP_APP_PASSWORD")
+    recipient_email = os.getenv("ALERT_TO_EMAIL")
+
+    if not all([
+        smtp_host,
+        sender_email,
+        app_password,
+        recipient_email
+    ]):
+        raise ValueError("Email configuration is incomplete.")
+
+    message = EmailMessage()
+
+    event_type = alert_event["event_type"]
+
+    message["From"] = sender_email
+    message["To"] = recipient_email
+    message["Subject"] = (
+        f"[CloudPulse] {event_type}: {alert_event['name']}"
+    )
+
+    message.set_content(
+        f"""
+CloudPulse Monitoring Alert
+
+Event: {event_type}
+Website: {alert_event['name']}
+URL: {alert_event['url']}
+
+Message:
+{alert_event['message']}
+
+This notification was generated automatically
+by CloudPulse.
+"""
+    )
+
+    context = ssl.create_default_context()
+
+    with smtplib.SMTP_SSL(
+        smtp_host,
+        smtp_port,
+        context=context,
+        timeout=15
+    ) as server:
+
+        server.login(sender_email, app_password)
+        server.send_message(message)
+
+    print(
+        f"[CloudPulse Email] "
+        f"{event_type} email sent for {alert_event['name']}"
+    )
 # ---------------- DATABASE CONNECTION ----------------
 
 def get_db_connection():
@@ -76,6 +137,32 @@ def init_db():
                     checked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+
+            # Track the current alert state of each monitor
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS monitor_alert_state (
+                    monitor_id INTEGER PRIMARY KEY
+                        REFERENCES monitors(id) ON DELETE CASCADE,
+                    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+                    is_down BOOLEAN NOT NULL DEFAULT FALSE,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
+            # Store DOWN and RECOVERY notification history
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS alert_history (
+                    id SERIAL PRIMARY KEY,
+                    monitor_id INTEGER REFERENCES monitors(id)
+                        ON DELETE CASCADE,
+                    event_type VARCHAR(20) NOT NULL,
+                    message TEXT,
+                    email_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                    email_error TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+
 
         conn.commit()
 
@@ -171,6 +258,138 @@ def check_website(monitor_id):
     finally:
         conn.close()
 
+# ---------------- ALERT STATE EVALUATION ----------------
+
+def evaluate_alert_state(result):
+    """
+    Track consecutive failures and identify DOWN/RECOVERY events.
+    Returns an alert event when a state transition occurs.
+    """
+
+    monitor_id = result["monitor_id"]
+    status = result["status"]
+
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+
+            # Create initial state for monitors that do not have one
+            cursor.execute("""
+                INSERT INTO monitor_alert_state (monitor_id)
+                VALUES (%s)
+                ON CONFLICT (monitor_id) DO NOTHING
+            """, (monitor_id,))
+
+            # Lock this monitor's state while updating it
+            cursor.execute("""
+                SELECT consecutive_failures, is_down
+                FROM monitor_alert_state
+                WHERE monitor_id = %s
+                FOR UPDATE
+            """, (monitor_id,))
+
+            state = cursor.fetchone()
+
+            failures = state["consecutive_failures"]
+            is_down = state["is_down"]
+
+            alert_event = None
+
+            if status == "down":
+
+                failures += 1
+
+                if failures >= 2 and not is_down:
+                    is_down = True
+
+                    alert_event = {
+                        "monitor_id": monitor_id,
+                        "name": result["name"],
+                        "url": result["url"],
+                        "event_type": "DOWN",
+                        "message": (
+                            f"{result['name']} is DOWN: "
+                            f"{result['url']}"
+                        )
+                    }
+
+            elif status == "up":
+
+                if is_down:
+                    alert_event = {
+                        "monitor_id": monitor_id,
+                        "name": result["name"],
+                        "url": result["url"],
+                        "event_type": "RECOVERY",
+                        "message": (
+                            f"{result['name']} has recovered: "
+                            f"{result['url']}"
+                        )
+                    }
+
+                failures = 0
+                is_down = False
+
+            # Persist the updated state
+            cursor.execute("""
+                UPDATE monitor_alert_state
+                SET consecutive_failures = %s,
+                    is_down = %s,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE monitor_id = %s
+            """, (failures, is_down, monitor_id))
+
+            # Record an incident transition
+            if alert_event:
+                cursor.execute("""
+                    INSERT INTO alert_history
+                    (monitor_id, event_type, message, email_status)
+                    VALUES (%s, %s, %s, 'pending')
+                    RETURNING id
+                """, (
+                    monitor_id,
+                    alert_event["event_type"],
+                    alert_event["message"]
+                ))
+                alert_history_row = cursor.fetchone()
+                alert_event["alert_id"] = alert_history_row["id"]
+
+        conn.commit()
+
+        return alert_event
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
+
+# ---------------- EMAIL DELIVERY STATUS ----------------
+
+def update_alert_email_status(alert_id, email_status, email_error=None):
+    """Persist the result of attempting to send an alert email."""
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                UPDATE alert_history
+                SET email_status = %s,
+                    email_error = %s
+                WHERE id = %s
+            """, (email_status, email_error, alert_id))
+
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        conn.close()
+
 
 # ---------------- AUTOMATIC MONITORING WORKER ----------------
 
@@ -205,6 +424,54 @@ def run_all_checks():
                     f"{result['status'].upper()} | "
                     f"{result['response_time']} ms"
                 )
+
+                # Evaluate alert state independently of website checking
+                try:
+                    alert_event = evaluate_alert_state(result)
+
+                    if alert_event:
+                        print(
+                            f"[CloudPulse Alert] "
+                            f"{alert_event['event_type']} | "
+                            f"{alert_event['name']} | "
+                            f"{alert_event['url']}"
+                        )
+
+                        # Email delivery is isolated so SMTP failures do not
+                        # stop website monitoring or the worker cycle.
+                        try:
+                            send_alert_email(alert_event)
+                            update_alert_email_status(
+                                alert_event["alert_id"],
+                                "sent",
+                                None
+                            )
+                        except Exception as email_error:
+                            print(
+                                f"[CloudPulse Email] Failed to send "
+                                f"{alert_event['event_type']} email for "
+                                f"{alert_event['name']}: {email_error}"
+                            )
+                            try:
+                                update_alert_email_status(
+                                    alert_event["alert_id"],
+                                    "failed",
+                                    str(email_error)[:2000]
+                                )
+                            except Exception as status_error:
+                                print(
+                                    f"[CloudPulse Email] Could not update "
+                                    f"email status for alert "
+                                    f"{alert_event['alert_id']}: {status_error}"
+                                )
+
+                except Exception as alert_error:
+                    print(
+                        f"[CloudPulse Alert] "
+                        f"Failed to evaluate monitor "
+                        f"{monitor_id}: {alert_error}"
+                    )
+
 
         except Exception as error:
             print(
@@ -276,7 +543,8 @@ def get_analytics():
             """)
 
             monitors_data = cursor.fetchall()
-                        # Recent response-time history for the chart
+
+            # Recent response-time history for the chart
             cursor.execute("""
                 SELECT
                     m.name,
@@ -316,7 +584,7 @@ def get_monitors():
                        response_time, last_checked
                 FROM monitors
                 ORDER BY id
-""")
+            """)
 
             monitors = cursor.fetchall()
 
